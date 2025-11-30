@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محلل الطلبات الفيزيائي (Firestore)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@300;500;700;900&display=swap');
+
+        :root {
+            --bg-color: #eef0f5;
+            --surface-color: #eef0f5;
+            --shadow-light: #ffffff;
+            --shadow-dark: #d1d9e6;
+            --text-color: #5e6878;
+            --accent-green: #2ecc71;
+            --accent-red: #e74c3c;
+            --glass-bg: rgba(255, 255, 255, 0.65);
+            --glass-border: rgba(255, 255, 255, 0.4);
+            --danger-color: #c0392b;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Tajawal', sans-serif;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* حاوية الهاتف */
+        .device-container {
+            width: 100%;
+            max-width: 400px;
+            height: 100%;
+            max-height: 850px;
+            background: var(--surface-color);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 40px 20px 20px 20px;
+            box-shadow: 
+                inset 0 0 0 2px rgba(255,255,255,0.5);
+        }
+
+        /* تصميم النيومورفيزم للأزرار */
+        .neu-button {
+            border: none;
+            outline: none;
+            background: var(--surface-color);
+            box-shadow: 
+                8px 8px 15px var(--shadow-dark), 
+                -8px -8px 15px var(--shadow-light);
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            z-index: 10;
+        }
+
+        .neu-button:active {
+            box-shadow: 
+                inset 5px 5px 8px var(--shadow-dark), 
+                inset -5px -5px 8px var(--shadow-light);
+            transform: scale(0.98);
+        }
+
+        .neu-flat {
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 
+                6px 6px 12px var(--shadow-dark), 
+                -6px -6px 12px var(--shadow-light);
+        }
+        
+        /* زر إعادة التعيين */
+        .reset-btn {
+            width: 80px;
+            height: 30px;
+            border-radius: 15px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: var(--danger-color);
+            box-shadow: 
+                3px 3px 6px var(--shadow-dark), 
+                -3px -3px 6px var(--shadow-light);
+            padding: 0 10px;
+        }
+
+        /* الزر الرئيسي الكبير */
+        .main-trigger {
+            width: 180px;
+            height: 180px;
+            border-radius: 50%;
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--text-color);
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* الزر الصغير M */
+        .m-button {
+            width: 50px;
+            height: 50px;
+            border-radius: 12px;
+            font-weight: 900;
+            font-size: 1.1rem;
+            margin-bottom: 20px;
+            color: var(--text-color);
+            box-shadow: 
+                3px 3px 6px var(--shadow-dark), 
+                -3px -3px 6px var(--shadow-light);
+        }
+
+        /* تأثير الزجاج المتجمد (Glassmorphism Overlay) */
+        .glass-overlay {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 65%;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-top: 1px solid var(--glass-border);
+            border-radius: 40px 40px 0 0;
+            box-shadow: 0 -10px 40px rgba(0,0,0,0.1);
+            transform: translateY(110%);
+            transition: transform 0.6s cubic-bezier(0.19, 1, 0.22, 1);
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            overflow: hidden;
+        }
+
+        .glass-overlay.active {
+            transform: translateY(0);
+        }
+
+        /* Direct Manipulation Feedback */
+        .status-text {
+            font-size: 1.5rem;
+            font-weight: 700;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: 0.3s;
+        }
+        
+        .status-text.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* تأثير النبض عند الضغط */
+        @keyframes pulse-anim {
+            0% { transform: scale(1); opacity: 0.7; }
+            100% { transform: scale(1.6); opacity: 0; }
+        }
+
+        .pulse-ring {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: rgba(46, 204, 113, 0.3); /* أخضر للطلب الناجح */
+            top: 0;
+            left: 0;
+            animation: none;
+            pointer-events: none;
+            z-index: -1;
+        }
+        
+        /* تحسينات بصرية للألوان */
+        .up-trend { color: var(--accent-green); }
+        .down-trend { color: var(--accent-red); }
+        .day-name { font-size: 0.8rem; opacity: 0.6; }
+
+        .loader {
+            border: 4px solid var(--shadow-dark);
+            border-top: 4px solid var(--text-color);
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: none;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* --- Confirmation Modal Styling --- */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.4);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            transition: opacity 0.3s ease-in-out;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .modal-overlay.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .modal-content {
+            background: var(--surface-color);
+            border-radius: 25px;
+            padding: 25px;
+            width: 80%;
+            max-width: 300px;
+            box-shadow: 15px 15px 30px var(--shadow-dark), -15px -15px 30px var(--shadow-light);
+            text-align: center;
+            transform: scale(0.9);
+            transition: transform 0.3s ease-in-out;
+        }
+        
+        .modal-overlay.show .modal-content {
+            transform: scale(1);
+        }
+
+        .modal-button {
+            height: 40px;
+            padding: 0 15px;
+            border-radius: 12px;
+            font-weight: 700;
+            margin: 0 5px;
+            transition: background-color 0.2s;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="device-container">
+        
+        <!-- منطقة النتائج العلوية -->
+        <div class="neu-flat w-full mb-8 flex flex-col justify-center items-center h-28 relative">
+            
+            <!-- زر التصفير في الزاوية -->
+            <button id="resetBtn" class="neu-button reset-btn absolute top-3 right-3" onclick="showResetConfirmation()" disabled>
+                تصفير
+            </button>
+            
+            <div class="flex items-center space-x-2 space-x-reverse">
+                <div class="text-lg opacity-80 mb-1">الطلبات اليومية</div>
+                <div id="loader" class="loader"></div>
+            </div>
+            
+            <div class="h-10 flex justify-center items-center">
+                <span id="resultText" class="status-text">0 طلب</span>
+            </div>
+            <div id="currentDay" class="day-name mt-2"></div>
+            <div class="absolute top-2 left-2 text-xs opacity-30">ID: <span id="userIdDisplay">...</span></div>
+        </div>
+
+        <!-- الزر الرئيسي (تسجيل الطلب) -->
+        <div class="relative flex justify-center items-center flex-grow">
+            <button id="mainBtn" class="neu-button main-trigger" onclick="recordOrder()" disabled>
+                <div class="pulse-ring" id="pulseRing"></div>
+                <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="opacity-70">
+                    <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <path d="M16 10a4 4 0 0 1-8 0"></path>
+                </svg>
+                <span class="mt-2 text-base font-bold tracking-wider">سجّل طلباً</span>
+            </button>
+        </div>
+
+        <!-- زر M الصغير (أسفل الشاشة) -->
+        <button id="mBtn" class="neu-button m-button" onclick="toggleChart()" disabled>M</button>
+
+        <!-- نافذة الرسم البياني (Glassmorphism Overlay) -->
+        <div id="chartPanel" class="glass-overlay">
+            <div class="w-12 h-1 bg-gray-300 rounded-full mb-6 opacity-50"></div>
+            <h3 id="chartTitle" class="text-base mb-4 opacity-80 font-bold">تحليل الأسبوع</h3>
+            <canvas id="orderCanvas"></canvas>
+            <div id="riseFallInfo" class="mt-4 text-sm opacity-90 text-center font-medium"></div>
+            <div class="mt-4 text-xs opacity-50 w-full text-center">
+                الخط يمثل تذبذب الطلبات خلال الأسبوع
+            </div>
+        </div>
+        
+        <!-- --- Custom Confirmation Modal --- -->
+        <div id="confirmModal" class="modal-overlay">
+            <div class="modal-content">
+                <h4 class="text-xl font-bold mb-4 text-red-600">تحذير! تصفير البيانات</h4>
+                <p class="mb-6">هل أنت متأكد من تصفير عداد الطلبات الأسبوعي بالكامل؟ لا يمكن التراجع عن هذا الإجراء.</p>
+                <div class="flex justify-center">
+                    <button id="cancelReset" class="modal-button bg-gray-200 hover:bg-gray-300 text-gray-700" onclick="hideResetConfirmation()">
+                        إلغاء
+                    </button>
+                    <button id="confirmResetBtn" class="modal-button bg-red-600 hover:bg-red-700 text-white" onclick="confirmReset()">
+                        تصفير الآن
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables provided by the environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // Firebase Services
+        let app;
+        let db;
+        let auth;
+        let userId = null;
+        let isAuthReady = false;
+
+        // UI Elements
+        const mainBtn = document.getElementById('mainBtn');
+        const mBtn = document.getElementById('mBtn');
+        const resetBtn = document.getElementById('resetBtn'); // NEW
+        const chartPanel = document.getElementById('chartPanel');
+        const resultText = document.getElementById('resultText');
+        const currentDayDisplay = document.getElementById('currentDay');
+        const pulseRing = document.getElementById('pulseRing');
+        const riseFallInfo = document.getElementById('riseFallInfo');
+        const userIdDisplay = document.getElementById('userIdDisplay');
+        const loader = document.getElementById('loader');
+        const confirmModal = document.getElementById('confirmModal'); // NEW
+
+        const canvas = document.getElementById('orderCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Initial Data Structure for the week (start with 0 for fresh user)
+        let orderData = {
+            "الأحد": 0,
+            "الاثنين": 0,
+            "الثلاثاء": 0,
+            "الأربعاء": 0,
+            "الخميس": 0,
+            "الجمعة": 0,
+            "السبت": 0
+        };
+
+        const daysOfWeek = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+        let isChartVisible = false;
+
+        // --- Firebase Initialization and Authentication ---
+
+        const initFirebase = async () => {
+            try {
+                setLogLevel('debug');
+                
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                await setPersistence(auth, browserLocalPersistence);
+
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        userIdDisplay.textContent = userId.substring(0, 8);
+                        isAuthReady = true;
+                        
+                        // تمكين الأزرار بعد المصادقة
+                        mainBtn.disabled = false;
+                        mBtn.disabled = false;
+                        resetBtn.disabled = false; // تمكين زر التصفير
+                        
+                        startDataListener();
+                        updateCurrentDayDisplay();
+                        
+                    } else {
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    }
+                });
+            } catch (error) {
+                console.error("Firebase Initialization Error:", error);
+            }
+        };
+
+        // --- Firestore Data Functions ---
+
+        const getUserDataDocRef = (uid) => {
+            // المسار الخاص: /artifacts/{appId}/users/{userId}/orders/{weeklyData}
+            const collectionPath = `artifacts/${appId}/users/${uid}/orders`;
+            return doc(db, collectionPath, 'weeklyData');
+        };
+
+        const startDataListener = () => {
+            if (!userId) return;
+            
+            const docRef = getUserDataDocRef(userId);
+            loader.style.display = 'inline-block';
+
+            onSnapshot(docRef, (docSnap) => {
+                loader.style.display = 'none';
+                if (docSnap.exists()) {
+                    const fetchedData = docSnap.data();
+                    orderData = { ...orderData, ...fetchedData.orders };
+                    updateUI();
+                } else {
+                    initializeUserData();
+                }
+            }, (error) => {
+                console.error("Firestore Listen Error:", error);
+                loader.style.display = 'none';
+            });
+        };
+        
+        const initializeUserData = async () => {
+            if (!userId) return;
+            try {
+                const docRef = getUserDataDocRef(userId);
+                // تعيين البيانات الأولية (كل الأيام صفر)
+                await setDoc(docRef, { orders: orderData, lastUpdate: new Date() });
+            } catch (error) {
+                console.error("Error initializing user data:", error);
+            }
+        };
+
+        const updateOrdersInFirestore = async (updatedData) => {
+            if (!userId) return;
+            try {
+                const docRef = getUserDataDocRef(userId);
+                await updateDoc(docRef, { 
+                    orders: updatedData,
+                    lastUpdate: new Date()
+                });
+            } catch (error) {
+                console.error("Error updating order count:", error);
+            }
+        };
+
+        // --- Reset Logic Functions ---
+
+        // دالة لعرض نافذة التأكيد
+        function showResetConfirmation() {
+            if (!userId) return;
+            confirmModal.classList.add('show');
+        }
+
+        // دالة لإخفاء نافذة التأكيد
+        function hideResetConfirmation() {
+            confirmModal.classList.remove('show');
+        }
+
+        // دالة لتنفيذ التصفير بعد التأكيد
+        async function confirmReset() {
+            hideResetConfirmation();
+            
+            // إنشاء كائن بيانات جديد بقيم صفرية
+            const resetData = {};
+            daysOfWeek.forEach(day => {
+                resetData[day] = 0;
+            });
+
+            // تحديث Firestore بالبيانات الصفرية
+            // onSnapshot سيتولى تحديث orderData و UI تلقائياً
+            await updateOrdersInFirestore(resetData);
+        }
+
+        // --- Core UI/Interaction Functions ---
+
+        // دالة لتحديث عرض اليوم الحالي وعدد الطلبات
+        const updateUI = () => {
+            const now = new Date();
+            const todayIndex = now.getDay();
+            const todayName = daysOfWeek[todayIndex];
+            const currentOrders = orderData[todayName] || 0; 
+
+            currentDayDisplay.textContent = `اليوم: ${todayName}`;
+
+            resultText.textContent = `${currentOrders} طلب`;
+            resultText.classList.remove('show');
+            void resultText.offsetWidth; 
+            resultText.classList.add('show');
+            resultText.classList.add('up-trend'); 
+            
+            if (isChartVisible) {
+                drawChart();
+            }
+        };
+
+        // دالة لتسجيل طلب جديد
+        async function recordOrder() {
+            if (!userId) return;
+
+            const now = new Date();
+            const todayIndex = now.getDay();
+            const todayName = daysOfWeek[todayIndex];
+
+            // زيادة عدد الطلبات في الذاكرة
+            orderData[todayName] = (orderData[todayName] || 0) + 1;
+            
+            // تحديث العرض محليًا
+            updateUI(); 
+
+            // تأثير النبض (Micro-interaction)
+            pulseRing.style.animation = 'none';
+            void pulseRing.offsetWidth; 
+            pulseRing.style.animation = 'pulse-anim 0.5s ease-out';
+            
+            // حفظ التغيير في Firestore
+            await updateOrdersInFirestore(orderData);
+        }
+        
+        // دالة زر M (إظهار/إخفاء المخطط)
+        function toggleChart() {
+            isChartVisible = !isChartVisible;
+            if (isChartVisible) {
+                chartPanel.classList.add('active');
+                mBtn.style.color = '#3b82f6'; 
+                setupCanvas(); 
+                drawChart();
+            } else {
+                chartPanel.classList.remove('active');
+                mBtn.style.color = 'var(--text-color)';
+            }
+        }
+
+        // دالة لإعداد الـ Canvas للدقة العالية
+        function setupCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            const container = chartPanel.getBoundingClientRect();
+            
+            const width = container.width - 40; 
+            const height = 200; 
+
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+        }
+        
+        // دالة لعرض اليوم الحالي عند التحميل الأولي
+        const updateCurrentDayDisplay = () => {
+            const now = new Date();
+            const todayIndex = now.getDay();
+            currentDayDisplay.textContent = `اليوم: ${daysOfWeek[todayIndex]}`;
+        }
+
+        // رسم الخط البياني وتحليل الارتفاع/الانخفاض (Prismatic/Neon)
+        function drawChart() {
+            const width = canvas.width / (window.devicePixelRatio || 1);
+            const height = canvas.height / (window.devicePixelRatio || 1);
+            
+            ctx.clearRect(0, 0, width, height);
+            
+            const dataPoints = daysOfWeek.map(day => orderData[day] || 0);
+            
+            const maxOrders = Math.max(...dataPoints);
+            const minOrders = Math.min(...dataPoints);
+
+            if (maxOrders === minOrders && maxOrders === 0) {
+                riseFallInfo.innerHTML = `لم يتم تسجيل أي طلبات بعد.`;
+                return; 
+            }
+
+            const padding = 20;
+            const chartHeight = height - (2 * padding);
+            const stepWidth = width / (daysOfWeek.length - 1);
+
+            let highestDay = daysOfWeek[dataPoints.indexOf(maxOrders)];
+            let lowestDay = daysOfWeek[dataPoints.indexOf(minOrders)];
+
+            // تحديث رسالة الارتفاع والانخفاض
+            riseFallInfo.innerHTML = `
+                <span class="up-trend font-extrabold">▲ ارتفاع: ${highestDay} (${maxOrders})</span>
+                |
+                <span class="down-trend font-extrabold">▼ انخفاض: ${lowestDay} (${minOrders})</span>
+            `;
+
+            // --- رسم الخط ---
+            ctx.beginPath();
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.lineWidth = 4;
+
+            // التدرج اللوني (Prismatic Effect)
+            const gradient = ctx.createLinearGradient(0, 0, width, 0);
+            gradient.addColorStop(0, '#3498db'); 
+            gradient.addColorStop(0.5, '#2ecc71'); 
+            gradient.addColorStop(1, '#8e44ad'); 
+
+            ctx.strokeStyle = gradient;
+            
+            // نقطة البداية
+            const startY = chartHeight - ((dataPoints[0] - minOrders) / (maxOrders - minOrders || 1)) * chartHeight + padding;
+            ctx.moveTo(0, startY);
+
+            for (let i = 1; i < dataPoints.length; i++) {
+                const value = dataPoints[i];
+                const normalizedY = chartHeight - ((value - minOrders) / (maxOrders - minOrders || 1)) * chartHeight;
+                const y = normalizedY + padding;
+                const x = i * stepWidth;
+                
+                const prevX = (i - 1) * stepWidth;
+                const prevY = chartHeight - ((dataPoints[i-1] - minOrders) / (maxOrders - minOrders || 1)) * chartHeight + padding;
+                
+                const cp1x = prevX + stepWidth / 3;
+                const cp1y = prevY;
+                const cp2x = x - stepWidth / 3;
+                const cp2y = y;
+                
+                ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y);
+            }
+
+            // إضافة توهج خفيف للخط (Neon Glow Subtle)
+            ctx.shadowColor = "rgba(46, 204, 113, 0.5)";
+            ctx.shadowBlur = 10;
+            ctx.stroke();
+            ctx.shadowBlur = 0; 
+
+            // --- رسم النقاط وأسماء الأيام ---
+            ctx.fillStyle = 'var(--text-color)';
+            ctx.font = '10px Tajawal';
+            ctx.textAlign = 'center';
+            
+            for (let i = 0; i < dataPoints.length; i++) {
+                const value = dataPoints[i];
+                const normalizedY = chartHeight - ((value - minOrders) / (maxOrders - minOrders || 1)) * chartHeight;
+                const y = normalizedY + padding;
+                const x = i * stepWidth;
+
+                // دائرة صغيرة للنقطة
+                ctx.beginPath();
+                ctx.arc(x, y, 4, 0, 2 * Math.PI);
+                
+                ctx.fillStyle = value === maxOrders ? 'var(--accent-green)' : 
+                                 value === minOrders ? 'var(--accent-red)' : '#fff'; 
+                ctx.fill();
+                ctx.strokeStyle = gradient;
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+                
+                // اسم اليوم أسفل النقطة
+                ctx.fillStyle = 'var(--text-color)';
+                ctx.fillText(daysOfWeek[i], x, height - 5);
+            }
+        }
+
+        // تشغيل التطبيق
+        window.onload = initFirebase;
+        window.onresize = setupCanvas;
+
+        // إتاحة الدالة للزر الرئيسي
+        window.recordOrder = recordOrder;
+        window.toggleChart = toggleChart;
+        window.showResetConfirmation = showResetConfirmation; // تم إضافة دالة عرض التأكيد
+        window.hideResetConfirmation = hideResetConfirmation; // تم إضافة دالة إخفاء التأكيد
+        window.confirmReset = confirmReset; // تم إضافة دالة تنفيذ التصفير
+
+    </script>
+</body>
+</html>
+
